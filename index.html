@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2026 皇家奇幻閱讀動物園</title>
+    <style>
+        :root {
+            --royal-purple: #7851a9;
+            --magic-gold: #ffcf40;
+            --vine-green: #008080;
+            --border-color: #ff7f50;
+            --bg-color: #f8fafc;
+        }
+
+        body {
+            font-family: "Microsoft JhengHei", sans-serif;
+            background: var(--bg-color);
+            margin: 0; padding: 15px;
+        }
+
+        /* 頂部數據儀表板 */
+        .dashboard {
+            display: flex; justify-content: space-around;
+            background: white; border-radius: 20px; padding: 20px;
+            margin-bottom: 30px; border: 3px solid var(--magic-gold);
+            box-shadow: 0 10px 15px rgba(0,0,0,0.05);
+        }
+        .dash-item { text-align: center; }
+        .dash-item b { font-size: 28px; color: var(--royal-purple); display: block; }
+
+        /* 卡片區域 */
+        .grid-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+            gap: 80px 25px; padding-top: 60px;
+        }
+
+        .animal-card {
+            background: white; border-radius: 35px; border: 4px solid white;
+            outline: 3px solid var(--border-color); position: relative;
+            padding: 25px; text-align: center; box-shadow: 0 15px 25px rgba(0,0,0,0.08);
+        }
+
+        /* 五階大頭像 */
+        .avatar-circle {
+            width: 130px; height: 130px; background: white;
+            border: 6px solid var(--vine-green); border-radius: 50%;
+            position: absolute; top: -80px; left: 50%; transform: translateX(-50%);
+            display: flex; align-items: center; justify-content: center;
+            font-size: 80px; box-shadow: 0 10px 20px rgba(0,0,0,0.1);
+        }
+
+        .month-name { font-size: 28px; font-weight: bold; color: var(--royal-purple); margin-top: 55px; }
+        
+        /* 達標提示與進度條 */
+        .goal-hint { background: #fff8e1; color: #d84315; font-size: 14px; font-weight: bold; padding: 8px; border-radius: 12px; margin: 10px 0; }
+        .progress-box { background: #eee; height: 20px; border-radius: 10px; margin: 15px 0; overflow: hidden; border: 1px solid #ddd; }
+        .bar { height: 100%; background: linear-gradient(90deg, #ff7f50, #ff69b4, #7851a9); transition: 1s; width: 0%; }
+
+        /* 三級表情選擇器 */
+        .rating-picker { display: flex; justify-content: center; gap: 20px; margin: 15px 0; }
+        .rating-btn { font-size: 30px; cursor: pointer; opacity: 0.2; transition: 0.3s; filter: grayscale(1); }
+        .rating-btn.active { opacity: 1; transform: scale(1.3); filter: grayscale(0); }
+
+        /* 輸入與列表 */
+        .input-group { display: flex; gap: 10px; margin-bottom: 15px; }
+        input { flex: 1; padding: 12px; border-radius: 15px; border: 2px solid #eee; font-size: 16px; outline: none; }
+        .add-btn { background: var(--royal-purple); color: white; border: none; padding: 0 20px; border-radius: 15px; cursor: pointer; font-size: 22px; }
+        
+        .log-container { max-height: 150px; overflow-y: auto; text-align: left; background: #f9f9f9; border-radius: 15px; padding: 10px; }
+        .log-item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid #eee; font-size: 15px; }
+        .del-btn { color: #fca5a5; cursor: pointer; border: none; background: none; font-size: 18px; }
+
+        #sync-overlay { position: fixed; top:0; left:0; width:100%; height:100%; background:rgba(255,255,255,0.9); z-index:999; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+    </style>
+</head>
+<body>
+
+<div id="sync-overlay">
+    <div style="font-size: 60px;">🪄</div>
+    <p>魔法數據同步中...</p>
+</div>
+
+<div class="dashboard">
+    <div class="dash-item">2026 總閱讀：<b id="grand-total">0</b> 本</div>
+    <div class="dash-item">城堡守護獸：<b id="castle-count">0</b> 隻</div>
+</div>
+
+<div class="grid-container" id="grid-root"></div>
+
+<script>
+    // 若要與 Google Sheets 同步，請將下方的 URL 替換為您的部署網址
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxmPUaZvPuo_-cTV5X34XxUUgJ9cGR4lu5KwyizCRW1Z8T12qjdezw3d2NyaZlU98MR/exec"; 
+    
+    const CONFIG = [
+        { m: 1, name: "一月", animal: "長頸鹿", icons: ["🥚", "🦒", "🦒🎀", "🦒👑", "🦒🏰"] },
+        { m: 2, name: "二月", animal: "狐狸", icons: ["🥚", "🦊", "🦊🎀", "🦊👑", "🦊🏰"] },
+        { m: 3, name: "三月", animal: "狗狗", icons: ["🥚", "🐶", "🐶🎀", "🐕‍🦺👑", "🐕‍🦺🏰"] },
+        { m: 4, name: "四月", animal: "大象", icons: ["🥚", "🐘", "🐘🎀", "🐘👑", "🐘🏰"] },
+        { m: 5, name: "五月", animal: "變色龍", icons: ["🥚", "🦎", "🦎🎀", "🌈🦎", "🌈🏰"] },
+        { m: 6, name: "六月", animal: "腕龍", icons: ["🥚", "🦕", "🦕🎀", "🦕👑", "🦕🏰"] },
+        { m: 7, name: "七月", animal: "貓咪", icons: ["🥚", "🐱", "🐱🎀", "🐈👑", "🐈🏰"] },
+        { m: 8, name: "八月", animal: "暴龍", icons: ["🥚", "🦖", "🦖🎀", "🦖🔥", "🦖🏰"] },
+        { m: 9, name: "九月", animal: "泰迪熊", icons: ["🥚", "🧸", "🧸🎀", "🧸👑", "🧸🏰"] },
+        { m: 10, name: "十月", animal: "兔子", icons: ["🥚", "🐰", "🐰🎀", "🐇🌙", "🐇🏰"] },
+        { m: 11, name: "十一月", animal: "鴨子", icons: ["🥚", "🐥", "🐥🎀", "🦆👑", "🦆🏰"] },
+        { m: 12, name: "十二月", animal: "老虎", icons: ["🥚", "🐯", "🐯🎀", "🐯👑", "🐯🏰"] }
+    ];
+
+    // 初始化：清空舊資料並設置空對象
+    let storage = {};
+    let tempRating = "💛";
+
+    async function syncData() {
+        // 第一次使用時清空本地快取，確保乾淨
+        if (!localStorage.getItem("zoo_cleaned_2026")) {
+            localStorage.removeItem("disney_zoo_v7");
+            localStorage.setItem("zoo_cleaned_2026", "true");
+        }
+
+        // 讀取目前的本地儲存
+        storage = JSON.parse(localStorage.getItem("disney_zoo_v7")) || {};
+
+        if (!SCRIPT_URL || SCRIPT_URL.includes("您的")) { render(); return; }
+        
+        try {
+            const res = await fetch(SCRIPT_URL);
+            const cloudData = await res.json();
+            if (cloudData && cloudData.length > 0) {
+                let newStorage = {};
+                cloudData.forEach(item => {
+                    const m = parseInt(item.month);
+                    if (!newStorage[m]) newStorage[m] = [];
+                    newStorage[m].push({ id: item.timestamp, title: item.title, rating: item.rating });
+                });
+                storage = newStorage;
+                localStorage.setItem("disney_zoo_v7", JSON.stringify(storage));
+            }
+        } catch (e) { 
+            console.log("離線模式或同步失敗"); 
+        } finally {
+            document.getElementById('sync-overlay').style.display = 'none';
+            render();
+        }
+    }
+
+    function setRating(m, r, el) {
+        tempRating = r;
+        el.parentElement.querySelectorAll('.rating-btn').forEach(b => b.classList.remove('active'));
+        el.classList.add('active');
+    }
+
+    async function addEntry(m) {
+        const input = document.getElementById(`in-${m}`);
+        if (!input.value.trim()) return;
+        const entry = { id: Date.now().toString(), title: input.value.trim(), rating: tempRating };
+        if (!storage[m]) storage[m] = [];
+        storage[m].push(entry);
+        localStorage.setItem("disney_zoo_v7", JSON.stringify(storage));
+        render();
+        input.value = "";
+        fetch(SCRIPT_URL, { method: "POST", mode: "no-cors", body: JSON.stringify({ month: m, title: entry.title, rating: tempRating }) });
+    }
+
+    async function removeEntry(m, id) {
+        if(!confirm("永久刪除這本書嗎？")) return;
+        storage[m] = storage[m].filter(x => x.id.toString() !== id.toString());
+        localStorage.setItem("disney_zoo_v7", JSON.stringify(storage));
+        render();
+        fetch(SCRIPT_URL, { method: "POST", mode: "no-cors", body: JSON.stringify({ action: "delete", id: id }) });
+    }
+
+    function render() {
+        const root = document.getElementById("grid-root");
+        root.innerHTML = "";
+        let grandTotal = 0, castleCount = 0;
+
+        CONFIG.forEach(cfg => {
+            const list = storage[cfg.m] || [];
+            const count = list.length;
+            grandTotal += count;
+
+            let stage = 0, next = 11, hint = "";
+            if (count < 11) { stage = 0; next = 11; }
+            else if (count < 20) { stage = 1; next = 20; }
+            else if (count < 30) { stage = 2; next = 30; }
+            else if (count < 40) { stage = 3; next = 40; }
+            else { stage = 4; castleCount++; hint = "✨ 終極城堡達成！"; }
+            
+            if (count < 40) hint = `還差 ${next - count} 本達成進化！`;
+            const percent = Math.min((count / 40) * 100, 100);
+
+            const card = document.createElement("div");
+            card.className = "animal-card";
+            card.innerHTML = `
+                <div class="avatar-circle">${cfg.icons[stage]}</div>
+                <div class="month-name">${cfg.name}</div>
+                <div style="font-weight:bold; color:var(--vine-green);">目前累積：${count} 本</div>
+                <div class="goal-hint">${hint}</div>
+                <div class="progress-box"><div class="bar" style="width: ${percent}%"></div></div>
+                <div class="rating-picker">
+                    <span class="rating-btn" onclick="setRating(${cfg.m}, '❤️', this)">❤️</span>
+                    <span class="rating-btn active" onclick="setRating(${cfg.m}, '💛', this)">💛</span>
+                    <span class="rating-btn" onclick="setRating(${cfg.m}, '🩶', this)">🩶</span>
+                </div>
+                <div class="input-group">
+                    <input type="text" id="in-${cfg.m}" placeholder="添加書名...">
+                    <button class="add-btn" onclick="addEntry(${cfg.m})">🪄</button>
+                </div>
+                <div class="log-container">
+                    ${list.slice().reverse().map(b => `<div class="log-item"><span>${b.rating || '💛'} ${b.title}</span><button class="del-btn" onclick="removeEntry(${cfg.m}, '${b.id}')">✕</button></div>`).join('')}
+                </div>
+            `;
+            root.appendChild(card);
+        });
+        document.getElementById("grand-total").innerText = grandTotal;
+        document.getElementById("castle-count").innerText = castleCount;
+    }
+    window.onload = syncData;
+</script>
+</body>
+</html>
